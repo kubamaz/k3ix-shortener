@@ -16,7 +16,7 @@ export interface AppConfig {
 }
 
 function parseCsv(value: string | undefined, fallback: string[]): string[] {
-  if (!value) return fallback;
+  if (value === undefined) return fallback;
   return value
     .split(",")
     .map((item) => item.trim())
@@ -36,7 +36,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     port: Number(env.PORT || 3000),
     databaseUrl: env.DATABASE_URL || "postgresql://shortener_app:shortener@localhost:5432/shortener",
     trustedLanCidrs: parseCsv(env.TRUSTED_LAN_CIDRS, ["192.168.100.0/24"]),
-    excludedIps: parseCsv(env.EXCLUDED_IPS, ["192.168.100.201"]),
+    excludedIps: parseCsv(env.EXCLUDED_IPS, []),
     cookieSecure: (env.COOKIE_SECURE ?? "true").toLowerCase() === "true",
     adminEmail: env.ADMIN_EMAIL || "admin@k3ix.tech",
     adminUsername: env.ADMIN_USERNAME || "admin",
