@@ -8,7 +8,7 @@ import { createAuthService } from "../src/services/auth.service.js";
 import type { EmailService } from "../src/services/email.service.js";
 
 export interface SentEmail {
-  type: "invite" | "reset" | "blocked";
+  type: "invite" | "reset" | "blocked" | "unblocked";
   to: string;
   url: string;
   reason?: string;
@@ -73,6 +73,10 @@ export async function createTestHarness(overrides: Partial<AppConfig> = {}) {
     },
     async sendAccountBlocked({ to, reason }) {
       sentEmails.push({ type: "blocked", to, url: "", reason });
+      return { id: `msg_${sentEmails.length}` };
+    },
+    async sendAccountUnblocked({ to }) {
+      sentEmails.push({ type: "unblocked", to, url: "" });
       return { id: `msg_${sentEmails.length}` };
     },
   };

@@ -457,6 +457,15 @@ export function createAuthService(db: DbClient, config: AppConfig, emailService:
         } catch {
           // Do not fail account suspension if email delivery fails
         }
+      } else {
+        try {
+          await emailService.sendAccountUnblocked({
+            to: String(target.email),
+            username: String(target.username),
+          });
+        } catch {
+          // Do not fail account reactivation if email delivery fails
+        }
       }
     },
 

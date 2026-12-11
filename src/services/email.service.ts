@@ -9,6 +9,7 @@ export interface EmailService {
   sendInvite(params: { to: string; inviteUrl: string; expiresDays: number }): Promise<EmailSendResult>;
   sendPasswordReset(params: { to: string; resetUrl: string; expiresMinutes: number }): Promise<EmailSendResult>;
   sendAccountBlocked(params: { to: string; username: string; reason?: string }): Promise<EmailSendResult>;
+  sendAccountUnblocked(params: { to: string; username: string }): Promise<EmailSendResult>;
 }
 
 function escapeHtml(input: string): string {
@@ -175,6 +176,23 @@ export function createEmailService(
         title: "Konto zostało zablokowane",
         bodyHtml: `<p style="margin: 0; font-size: 14px; color: #595566;">Twoje konto (<strong style="color: #141218;">${escapeHtml(username)}</strong>) w serwisie go.k3ix.tech zostało zablokowane przez administratora.</p>${reasonBlock}`,
         footerText: "W razie pytań skontaktuj się z administratorem.",
+      });
+
+      return postEmail({ to, subject, html, text });
+    },
+
+    sendAccountUnblocked({ to, username }) {
+      const subject = "Konto zostało odblokowane w Go URL Shortener";
+      const text = [
+        `Twoje konto (${username}) w Go URL Shortener (go.k3ix.tech) zostało odblokowane przez administratora.`,
+        "Możesz się ponownie zalogować w serwisie.",
+      ].join("\n\n");
+
+      const html = renderEmailLayout({
+        logoUrl,
+        title: "Konto zostało odblokowane",
+        bodyHtml: `<p style="margin: 0; font-size: 14px; color: #595566;">Twoje konto (<strong style="color: #141218;">${escapeHtml(username)}</strong>) w serwisie go.k3ix.tech zostało odblokowane przez administratora. Możesz już ponownie się zalogować.</p>`,
+        footerText: "Jeśli masz pytania, skontaktuj się z administratorem.",
       });
 
       return postEmail({ to, subject, html, text });

@@ -175,6 +175,22 @@ describe("Invite-only auth, Resend flow, password reset, and user moderation", (
 
       const disabledLink = await app.inject({ method: "GET", url: "/u1link" });
       expect(disabledLink.statusCode).toBe(410);
+
+      const unblockRes = await app.inject({
+        method: "PATCH",
+        url: `/_api/admin/users/${userId}/status`,
+        headers: { cookie: adminCookie },
+        payload: { isActive: true },
+      });
+      expect(unblockRes.statusCode).toBe(200);
+      expect(sentEmails[2].type).toBe("unblocked");
+
+      const unblockedLogin = await app.inject({
+        method: "POST",
+        url: "/_api/auth/login",
+        payload: { identifier: "user1", password: "UserPassword123!" },
+      });
+      expect(unblockedLogin.statusCode).toBe(200);
     } finally {
       await app.close();
       await db.close();
