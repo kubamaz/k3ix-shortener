@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="pl" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Rejestracja | go.k3ix.tech</title>
+  <link rel="stylesheet" href="/_assets/styles.css" />
+  <script>
+    (function () {
+      var saved = null;
+      try { saved = localStorage.getItem("k3ix_theme"); } catch (e) {}
+      var dark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+      document.documentElement.setAttribute("data-theme", saved || (dark ? "dark" : "light"));
+    })();
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="/" class="brand"><span>go.k3ix.tech</span></a>
+    </div>
+  </header>
+
+  <main class="main">
+    <div class="auth-shell">
+      <div class="card" id="invite-loading">
+        <div class="state-box"><strong>Sprawdzanie zaproszenia...</strong></div>
+      </div>
+
+      <div class="card" id="invite-invalid" style="display: none; text-align: center;">
+        <img src="https://http.cat/410.jpg" alt="Zaproszenie wygasło (410)" style="width: 100%; max-width: 380px; border-radius: 8px; border: 1px solid var(--border); margin-bottom: 14px;" />
+        <h1 class="card-title">Zaproszenie wygasło lub zostało zużyte</h1>
+        <p class="card-subtitle" style="margin-bottom: 16px;">Poproś administratora o nowe zaproszenie.</p>
+        <a href="/" class="btn btn-primary">Wróć</a>
+      </div>
+
+      <div class="card" id="invite-card" style="display: none;">
+        <div class="card-header">
+          <h1 class="card-title">Rejestracja konta</h1>
+        </div>
+        <form id="invite-form">
+          <div class="field">
+            <label for="invite-email">E-mail</label>
+            <input class="input" id="invite-email" type="email" readonly />
+          </div>
+          <div class="field" style="margin-top: 12px;">
+            <label for="invite-username">Username</label>
+            <input class="input" id="invite-username" type="text" required minlength="3" maxlength="32" autocomplete="username" />
+          </div>
+          <div class="field" style="margin-top: 12px;">
+            <label for="invite-pass1">Hasło</label>
+            <input class="input" id="invite-pass1" type="password" required minlength="10" placeholder="Min. 10 znaków" autocomplete="new-password" />
+          </div>
+          <div class="field" style="margin-top: 12px;">
+            <label for="invite-pass2">Powtórz hasło</label>
+            <input class="input" id="invite-pass2" type="password" required minlength="10" autocomplete="new-password" />
+          </div>
+          <div id="invite-error" class="alert alert-danger" style="display: none; margin-top: 12px;"></div>
+          <div class="form-actions" style="margin-top: 16px;">
+            <button type="submit" class="btn btn-primary" style="width: 100%;">Utwórz konto</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    const token = window.location.pathname.split("/").pop();
+    const loadingEl = document.getElementById("invite-loading");
+    const invalidEl = document.getElementById("invite-invalid");
+    const cardEl = document.getElementById("invite-card");
+    const errEl = document.getElementById("invite-error");
+
+    fetch("/_api/auth/invite/" + encodeURIComponent(token))
+      .then(async (res) => {
+        loadingEl.style.display = "none";
+        if (!res.ok) {
+          invalidEl.style.display = "block";
+          return;
+        }
+        const data = await res.json();
+        document.getElementById("invite-email").value = data.email;
+        cardEl.style.display = "block";
+      })
+      .catch(() => {
+        loadingEl.style.display = "none";
+        invalidEl.style.display = "block";
+      });
+
+    document.getElementById("invite-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      errEl.style.display = "none";
+
+      const username = document.getElementById("invite-username").value.trim();
+      const password = document.getElementById("invite-pass1").value;
+      const confirmPassword = document.getElementById("invite-pass2").value;
+
+      if (password !== confirmPassword) {
+        errEl.style.display = "block";
+        errEl.textContent = "Wpisane hasła nie są identyczne.";
+        return;
+      }
+
+      const res = await fetch("/_api/auth/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token, username, password, confirmPassword }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        errEl.style.display = "block";
+        errEl.textContent = data.message || "Nie udało się utworzyć konta.";
+        return;
+      }
+
+      window.location.href = "/";
+    });
+  </script>
+</body>
+</html>

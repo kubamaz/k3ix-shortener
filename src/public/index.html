@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="pl" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>go.k3ix.tech</title>
+  <link rel="stylesheet" href="/_assets/styles.css" />
+  <script>
+    (function () {
+      var saved = null;
+      try { saved = localStorage.getItem("k3ix_theme"); } catch (e) {}
+      var dark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+      document.documentElement.setAttribute("data-theme", saved || (dark ? "dark" : "light"));
+    })();
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="/" class="brand">
+        <span>go.k3ix.tech</span>
+        <span class="brand-tag" id="context-badge">...</span>
+      </a>
+      <nav class="topbar-nav" id="topbar-nav" style="display: none;">
+        <button type="button" class="nav-link" id="nav-my-links">Moje linki</button>
+        <button type="button" class="nav-link" id="nav-admin" style="display: none;">Admin</button>
+      </nav>
+      <div class="topbar-actions">
+        <button class="icon-btn" id="theme-toggle" type="button" aria-label="Przełącz motyw"></button>
+        <button class="btn btn-sm" id="header-auth-btn" type="button" style="display: none;">Zaloguj się</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="main" id="app-root">
+    <div class="state-box" id="boot-loading">
+      <strong>Ładowanie...</strong>
+    </div>
+
+    <!-- WIDOK SKRACANIA + LISTY LINKÓW (LAN lub zalogowany user) -->
+    <section id="view-shortener" style="display: none;">
+      <div class="card">
+        <div class="card-header">
+          <h1 class="card-title" id="shortener-title">Skróć link</h1>
+        </div>
+        <form id="create-link-form" class="form-grid">
+          <div class="field form-row-full">
+            <label for="create-url">Docelowy URL</label>
+            <input class="input" id="create-url" type="url" required placeholder="https://example.com/..." />
+          </div>
+          <div class="field">
+            <label for="create-slug">Alias (opcjonalnie)</label>
+            <div class="slug-input-wrap">
+              <span class="slug-prefix">go.k3ix.tech/</span>
+              <input class="input" id="create-slug" type="text" maxlength="64" placeholder="losowy" />
+            </div>
+          </div>
+          <div class="field">
+            <label for="create-max-clicks">Limit kliknięć</label>
+            <input class="input" id="create-max-clicks" type="number" min="1" placeholder="Bez limitu" />
+          </div>
+          <div class="field form-row-full">
+            <label>Ważność</label>
+            <div class="preset-row" id="ttl-presets">
+              <button type="button" class="preset-btn active" data-ttl="">Bezterminowy</button>
+              <button type="button" class="preset-btn" data-ttl="24h">24h</button>
+              <button type="button" class="preset-btn" data-ttl="7d">7 dni</button>
+              <button type="button" class="preset-btn" data-ttl="30d">30 dni</button>
+              <button type="button" class="preset-btn" data-ttl="custom">Data</button>
+            </div>
+          </div>
+          <div class="field form-row-full" id="custom-date-wrap" style="display: none;">
+            <label for="create-custom-date">Data wygaśnięcia</label>
+            <input class="input" id="create-custom-date" type="datetime-local" />
+          </div>
+          <div class="form-actions form-row-full">
+            <button type="submit" class="btn btn-primary" id="create-submit-btn">Skróć</button>
+          </div>
+        </form>
+
+        <div id="create-error" class="alert alert-danger" style="display: none; margin-top: 14px;"></div>
+
+        <div id="create-result" class="result-box" style="display: none;">
+          <div>
+            <div class="result-url" id="result-url"></div>
+            <div class="result-meta" id="result-meta"></div>
+          </div>
+          <div class="row-actions">
+            <button type="button" class="btn btn-sm" id="result-copy-btn">Kopiuj</button>
+            <button type="button" class="btn btn-sm" id="result-qr-btn">QR</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card section-gap">
+        <div class="toolbar">
+          <h2 class="card-title" id="links-table-title">Moje linki</h2>
+          <input class="input" id="links-search" style="max-width: 240px; min-height: 36px;" type="search" placeholder="Szukaj..." />
+        </div>
+        <div id="links-table-wrap" class="table-wrap">
+          <table class="responsive-table">
+            <thead>
+              <tr>
+                <th>Alias</th>
+                <th>Cel</th>
+                <th>Kliknięcia</th>
+                <th>Status</th>
+                <th>Akcje</th>
+              </tr>
+            </thead>
+            <tbody id="links-tbody"></tbody>
+          </table>
+        </div>
+        <div id="links-state" class="state-box" style="display: none;"></div>
+      </div>
+    </section>
+
+    <!-- WIDOK LOGOWANIA / RESETU HASŁA -->
+    <section id="view-login" class="auth-shell" style="display: none;">
+      <div class="card" id="login-card">
+        <div class="card-header">
+          <h1 class="card-title">Logowanie</h1>
+        </div>
+        <form id="login-form">
+          <div class="field">
+            <label for="login-id">E-mail lub username</label>
+            <input class="input" id="login-id" type="text" required autocomplete="username" />
+          </div>
+          <div class="field" style="margin-top: 12px;">
+            <label for="login-pass">Hasło</label>
+            <input class="input" id="login-pass" type="password" required autocomplete="current-password" />
+          </div>
+          <div id="login-error" class="alert alert-danger" style="display: none; margin-top: 12px;"></div>
+          <div class="form-actions" style="margin-top: 16px;">
+            <button type="submit" class="btn btn-primary" style="width: 100%;">Zaloguj się</button>
+          </div>
+        </form>
+        <div class="auth-links">
+          <button type="button" class="text-link" id="show-forgot-btn">Zapomniałem hasła</button>
+        </div>
+      </div>
+
+      <div class="card" id="forgot-card" style="display: none;">
+        <div class="card-header">
+          <h1 class="card-title">Reset hasła</h1>
+        </div>
+        <form id="forgot-form">
+          <div class="field">
+            <label for="forgot-email">E-mail konta</label>
+            <input class="input" id="forgot-email" type="email" required autocomplete="email" />
+          </div>
+          <div id="forgot-feedback" class="alert" style="display: none; margin-top: 12px;"></div>
+          <div class="form-actions" style="margin-top: 16px;">
+            <button type="submit" class="btn btn-primary" style="width: 100%;">Wyślij link</button>
+          </div>
+        </form>
+        <div class="auth-links">
+          <button type="button" class="text-link" id="back-login-btn">Wróć</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- WIDOK PANELU ADMINA -->
+    <section id="view-admin" style="display: none;">
+      <div class="card">
+        <div class="card-header">
+          <h1 class="card-title">Panel admina</h1>
+        </div>
+
+        <div class="subtabs" role="tablist">
+          <button type="button" class="subtab active" data-admin-tab="links">Linki</button>
+          <button type="button" class="subtab" data-admin-tab="invites">Zaproszenia</button>
+          <button type="button" class="subtab" data-admin-tab="users">Użytkownicy</button>
+        </div>
+
+        <div id="admin-tab-links" class="admin-panel active">
+          <div class="toolbar">
+            <input class="input" id="admin-links-search" style="max-width: 240px; min-height: 36px;" type="search" placeholder="Filtruj..." />
+          </div>
+          <div class="table-wrap" id="admin-links-wrap">
+            <table class="responsive-table">
+              <thead>
+                <tr>
+                  <th>Alias</th>
+                  <th>Właściciel / IP</th>
+                  <th>Kliknięcia</th>
+                  <th>Status</th>
+                  <th>Akcje</th>
+                </tr>
+              </thead>
+              <tbody id="admin-links-tbody"></tbody>
+            </table>
+          </div>
+          <div id="admin-links-state" class="state-box" style="display: none;"></div>
+        </div>
+
+        <div id="admin-tab-invites" class="admin-panel">
+          <form id="invite-create-form" class="form-grid" style="margin-bottom: 18px;">
+            <div class="field">
+              <label for="adm-invite-email">E-mail</label>
+              <input class="input" id="adm-invite-email" type="email" required placeholder="znajomy@example.com" />
+            </div>
+            <div class="field">
+              <label for="adm-invite-note">Notatka (opcjonalnie)</label>
+              <input class="input" id="adm-invite-note" type="text" placeholder="np. Marek" />
+            </div>
+            <div class="form-actions form-row-full">
+              <button type="submit" class="btn btn-primary" id="adm-invite-submit">Wyślij zaproszenie (7 dni)</button>
+            </div>
+          </form>
+          <div id="adm-invite-feedback" class="alert" style="display: none;"></div>
+          <div class="table-wrap">
+            <table class="responsive-table">
+              <thead>
+                <tr>
+                  <th>E-mail</th>
+                  <th>Notatka</th>
+                  <th>Status</th>
+                  <th>Wygasa</th>
+                  <th>Akcje</th>
+                </tr>
+              </thead>
+              <tbody id="adm-invites-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div id="admin-tab-users" class="admin-panel">
+          <div class="table-wrap">
+            <table class="responsive-table">
+              <thead>
+                <tr>
+                  <th>Username</th>
+                  <th>E-mail</th>
+                  <th>Linki</th>
+                  <th>Status</th>
+                  <th>Akcje</th>
+                </tr>
+              </thead>
+              <tbody id="adm-users-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- MODAL: QR -->
+  <div class="modal-backdrop" id="modal-qr" role="dialog" aria-modal="true" aria-labelledby="modal-qr-title">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 class="modal-title" id="modal-qr-title">Kod QR</h2>
+        <button type="button" class="icon-btn" data-close-modal aria-label="Zamknij">X</button>
+      </div>
+      <div class="mono" id="qr-url-label" style="font-size: 13px; color: var(--text-secondary); word-break: break-all;"></div>
+      <div class="qr-box" id="qr-container"></div>
+      <div class="form-actions">
+        <a class="btn btn-sm" id="qr-dl-svg" href="#" download>Pobierz SVG</a>
+        <a class="btn btn-sm btn-primary" id="qr-dl-png" href="#" download>Pobierz PNG</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: STATYSTYKI -->
+  <div class="modal-backdrop" id="modal-stats" role="dialog" aria-modal="true" aria-labelledby="modal-stats-title">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 class="modal-title" id="modal-stats-title">Statystyki linku</h2>
+        <button type="button" class="icon-btn" data-close-modal aria-label="Zamknij">X</button>
+      </div>
+      <p class="card-subtitle" id="stats-summary" style="margin-bottom: 12px;"></p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Czas</th>
+              <th>Źródło</th>
+              <th>Urządzenie</th>
+            </tr>
+          </thead>
+          <tbody id="stats-tbody"></tbody>
+        </table>
+      </div>
+      <div class="form-actions" style="margin-top: 14px;">
+        <button type="button" class="btn btn-sm" data-close-modal>Zamknij</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: EDYCJA LINKU -->
+  <div class="modal-backdrop" id="modal-edit" role="dialog" aria-modal="true" aria-labelledby="modal-edit-title">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 class="modal-title" id="modal-edit-title">Edycja linku</h2>
+        <button type="button" class="icon-btn" data-close-modal aria-label="Zamknij">X</button>
+      </div>
+      <form id="edit-link-form">
+        <input type="hidden" id="edit-link-id" />
+        <div class="field">
+          <label for="edit-slug-ro">Alias</label>
+          <input class="input mono" id="edit-slug-ro" type="text" readonly />
+        </div>
+        <div class="field" style="margin-top: 12px;">
+          <label for="edit-url">Docelowy URL</label>
+          <input class="input" id="edit-url" type="url" required />
+        </div>
+        <div class="field" style="margin-top: 12px;">
+          <label for="edit-max-clicks">Limit kliknięć</label>
+          <input class="input" id="edit-max-clicks" type="number" min="1" placeholder="Bez limitu" />
+        </div>
+        <div class="field" style="margin-top: 12px;">
+          <label for="edit-status">Status</label>
+          <select class="select" id="edit-status">
+            <option value="active">Aktywny (302)</option>
+            <option value="410">Wyłączony (410 Gone)</option>
+            <option value="451" id="edit-opt-451">Zablokowany (451)</option>
+          </select>
+        </div>
+        <div id="edit-error" class="alert alert-danger" style="display: none; margin-top: 12px;"></div>
+        <div class="form-actions" style="margin-top: 16px;">
+          <button type="button" class="btn btn-sm btn-danger" id="edit-delete-btn" style="margin-right: auto;">Usuń trwale</button>
+          <button type="button" class="btn btn-sm" data-close-modal>Anuluj</button>
+          <button type="submit" class="btn btn-sm btn-primary">Zapisz</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: MODERACJA KONTA -->
+  <div class="modal-backdrop" id="modal-moderate" role="dialog" aria-modal="true" aria-labelledby="modal-mod-title">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 class="modal-title" id="modal-mod-title">Moderacja konta</h2>
+        <button type="button" class="icon-btn" data-close-modal aria-label="Zamknij">X</button>
+      </div>
+      <p class="card-subtitle" id="mod-desc"></p>
+      <div class="radio-stack" id="mod-block-options">
+        <label class="radio-option">
+          <input type="radio" name="mod-link-action" value="keep" checked />
+          <span><strong>Zostaw linki aktywne</strong><br /><span class="field-hint">Konto nie może się zalogować, przekierowania działają.</span></span>
+        </label>
+        <label class="radio-option">
+          <input type="radio" name="mod-link-action" value="disable" />
+          <span><strong>Wyłącz wszystkie linki (410 Gone)</strong><br /><span class="field-hint">Slugi pozostają zajęte.</span></span>
+        </label>
+        <label class="radio-option">
+          <input type="radio" name="mod-link-action" value="delete" />
+          <span><strong>Usuń trwale wszystkie linki</strong><br /><span class="field-hint">Zwalnia wszystkie aliasy tego użytkownika.</span></span>
+        </label>
+      </div>
+      <div id="mod-delete-options" style="display: none; margin: 14px 0;">
+        <label class="radio-option">
+          <input type="checkbox" id="mod-delete-links-cb" checked />
+          <span><strong>Usuń także wszystkie linki tego użytkownika</strong><br /><span class="field-hint">Odznaczenie zachowa linki jako bez właściciela.</span></span>
+        </label>
+      </div>
+      <div class="form-actions">
+        <button type="button" class="btn btn-sm" data-close-modal>Anuluj</button>
+        <button type="button" class="btn btn-sm btn-danger" id="mod-confirm-btn">Potwierdź</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/_assets/app.js"></script>
+</body>
+</html>
