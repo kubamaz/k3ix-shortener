@@ -8,7 +8,7 @@ services:
     environment:
       PUBLIC_BASE_URL: https://go.k3ix.tech
       PORT: 3000
-      DATABASE_URL: "postgresql://shortener_app:${SHORTENER_DB_PASSWORD}@postgres:5432/shortener"
+      DATABASE_URL: "${DATABASE_URL}"
       TRUSTED_LAN_CIDRS: 192.168.100.0/24
       EXCLUDED_IPS: 192.168.100.201
       COOKIE_SECURE: "true"
@@ -22,7 +22,7 @@ services:
       PASSWORD_RESET_TTL_MINUTES: "60"
     networks:
       - default
-      - postgres_internal
+      - shared-postgres
     labels:
       - "homepage.group=Usługi Globalne"
       - "homepage.name=Shortener"
@@ -31,5 +31,5 @@ services:
       - "homepage.description=Skracacz linków"
 
 networks:
-  postgres_internal:
+  shared-postgres:
     external: true
