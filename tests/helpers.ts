@@ -8,9 +8,10 @@ import { createAuthService } from "../src/services/auth.service.js";
 import type { EmailService } from "../src/services/email.service.js";
 
 export interface SentEmail {
-  type: "invite" | "reset";
+  type: "invite" | "reset" | "blocked";
   to: string;
   url: string;
+  reason?: string;
 }
 
 export async function createTestHarness(overrides: Partial<AppConfig> = {}) {
@@ -68,6 +69,10 @@ export async function createTestHarness(overrides: Partial<AppConfig> = {}) {
     },
     async sendPasswordReset({ to, resetUrl }) {
       sentEmails.push({ type: "reset", to, url: resetUrl });
+      return { id: `msg_${sentEmails.length}` };
+    },
+    async sendAccountBlocked({ to, reason }) {
+      sentEmails.push({ type: "blocked", to, url: "", reason });
       return { id: `msg_${sentEmails.length}` };
     },
   };

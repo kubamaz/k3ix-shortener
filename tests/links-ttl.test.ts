@@ -21,6 +21,14 @@ describe("Links, custom slugs, preview bots, TTL, and max_clicks", () => {
       });
       expect(reserved.statusCode).toBe(400);
 
+      const reservedWord = await app.inject({
+        method: "POST",
+        url: "/_api/links",
+        headers: { "x-real-ip": "192.168.100.50" },
+        payload: { targetUrl: "https://example.com", customSlug: "admin" },
+      });
+      expect(reservedWord.statusCode).toBe(400);
+
       const adminLogin = await app.inject({
         method: "POST",
         url: "/_api/auth/login",

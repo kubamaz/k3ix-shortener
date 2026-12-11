@@ -5,7 +5,27 @@ import { AppError } from "./error-page.service.js";
 import type { UserRecord } from "./auth.service.js";
 
 const RANDOM_ALPHABET = "23456789abcdefghjkmnpqrstuvwxyz";
-const RESERVED_SLUGS = new Set(["favicon.ico", "robots.txt", "sitemap.xml"]);
+const RESERVED_SLUGS = new Set([
+  "favicon.ico",
+  "robots.txt",
+  "sitemap.xml",
+  "admin",
+  "login",
+  "logout",
+  "register",
+  "invite",
+  "reset",
+  "reset-password",
+  "forgot-password",
+  "api",
+  "health",
+  "panel",
+  "dashboard",
+  "error",
+  "assets",
+  "static",
+  "well-known",
+]);
 const PREVIEW_BOT_RE =
   /(facebookexternalhit|facebot|discordbot|whatsapp|telegrambot|slackbot|twitterbot|linkedinbot|skypeuripreview|vkshare|applebot)/i;
 

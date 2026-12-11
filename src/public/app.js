@@ -343,6 +343,7 @@ function openModerateModal(user, mode) {
       : "Trwałe usunięcie konta z bazy danych.";
   document.getElementById("mod-block-options").style.display = mode === "block" ? "flex" : "none";
   document.getElementById("mod-delete-options").style.display = mode === "delete" ? "block" : "none";
+  document.getElementById("mod-block-reason").value = "";
   document.getElementById("modal-moderate").classList.add("open");
 }
 
@@ -583,9 +584,10 @@ document.getElementById("mod-confirm-btn").addEventListener("click", async () =>
   const { user, mode } = state.moderateTarget;
   if (mode === "block") {
     const selected = document.querySelector('input[name="mod-link-action"]:checked')?.value || "keep";
+    const reason = document.getElementById("mod-block-reason").value.trim() || undefined;
     await api(`/_api/admin/users/${user.id}/status`, {
       method: "PATCH",
-      body: JSON.stringify({ isActive: false, linkAction: selected }),
+      body: JSON.stringify({ isActive: false, linkAction: selected, reason }),
     });
   } else {
     const deleteLinks = document.getElementById("mod-delete-links-cb").checked;

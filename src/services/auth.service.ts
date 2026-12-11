@@ -418,14 +418,15 @@ export function createAuthService(db: DbClient, config: AppConfig, emailService:
       actorUserId: string;
       isActive: boolean;
       linkAction?: "keep" | "disable" | "delete";
+      reason?: string;
     }): Promise<void> {
       if (params.targetUserId === params.actorUserId && !params.isActive) {
         throw new AppError(400, "Nie możesz zablokować własnego konta administratora.");
       }
 
-      await db.transaction(async (tx) => {
-        const updated = await tx.query(
-          `UPDATE users SET is_active = $1 WHERE id = $2 RETURNING id`,
+      const target = await db.transaction(async (tx) => {
+        const updated = await tx.query<{ id: string; email: string; username: string }>(
+          `UPDATE users SET is_active = $1 WHERE id = $2 RETURNING id, email, username`,
           [params.isActive, params.targetUserId]
         );
         if (updated.rows.length === 0) {
@@ -443,7 +444,20 @@ export function createAuthService(db: DbClient, config: AppConfig, emailService:
             await tx.query(`DELETE FROM links WHERE owner_id = $1`, [params.targetUserId]);
           }
         }
+        return updated.rows[0];
       });
+
+      if (!params.isActive) {
+        try {
+          await emailService.sendAccountBlocked({
+            to: String(target.email),
+            username: String(target.username),
+            reason: params.reason,
+          });
+        } catch {
+          // Do not fail account suspension if email delivery fails
+        }
+      }
     },
 
     async deleteUser(params: {

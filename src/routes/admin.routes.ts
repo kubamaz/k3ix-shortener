@@ -55,6 +55,7 @@ export function registerAdminRoutes(
     const body = (request.body || {}) as {
       isActive?: boolean;
       linkAction?: "keep" | "disable" | "delete";
+      reason?: string;
     };
 
     await authService.setUserStatus({
@@ -62,6 +63,7 @@ export function registerAdminRoutes(
       actorUserId: admin.id,
       isActive: Boolean(body.isActive),
       linkAction: body.linkAction,
+      reason: typeof body.reason === "string" ? body.reason.slice(0, 500) : undefined,
     });
     return { ok: true };
   });

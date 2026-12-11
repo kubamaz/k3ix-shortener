@@ -17,7 +17,7 @@ services:
       ADMIN_USERNAME: "${ADMIN_USERNAME:-admin}"
       ADMIN_PASSWORD: "${ADMIN_PASSWORD}"
       RESEND_API_KEY: "${RESEND_API_KEY}"
-      EMAIL_FROM: "${EMAIL_FROM:-go.k3ix.tech <noreply@k3ix.tech>}"
+      EMAIL_FROM: "${EMAIL_FROM:-Go URL Shortener <noreply@k3ix.tech>}"
       INVITE_TTL_DAYS: "7"
       PASSWORD_RESET_TTL_MINUTES: "60"
     networks:

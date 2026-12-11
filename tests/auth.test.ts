@@ -160,9 +160,11 @@ describe("Invite-only auth, Resend flow, password reset, and user moderation", (
         method: "PATCH",
         url: `/_api/admin/users/${userId}/status`,
         headers: { cookie: adminCookie },
-        payload: { isActive: false, linkAction: "disable" },
+        payload: { isActive: false, linkAction: "disable", reason: "Wygasł dostęp" },
       });
       expect(blockRes.statusCode).toBe(200);
+      expect(sentEmails[1].type).toBe("blocked");
+      expect(sentEmails[1].reason).toBe("Wygasł dostęp");
 
       const blockedLogin = await app.inject({
         method: "POST",

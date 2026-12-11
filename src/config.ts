@@ -42,7 +42,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     adminUsername: env.ADMIN_USERNAME || "admin",
     adminPassword: env.ADMIN_PASSWORD || "",
     resendApiKey: env.RESEND_API_KEY || "",
-    emailFrom: env.EMAIL_FROM || "go.k3ix.tech <noreply@k3ix.tech>",
+    emailFrom: env.EMAIL_FROM || "Go URL Shortener <noreply@k3ix.tech>",
     inviteTtlDays: Number(env.INVITE_TTL_DAYS || 7),
     passwordResetTtlMinutes: Number(env.PASSWORD_RESET_TTL_MINUTES || 60),
   };
