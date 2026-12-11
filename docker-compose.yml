@@ -9,8 +9,8 @@ services:
       PUBLIC_BASE_URL: https://go.k3ix.tech
       PORT: 3000
       DATABASE_URL: "${DATABASE_URL}"
-      TRUSTED_LAN_CIDRS: 192.168.100.0/24
-      EXCLUDED_IPS: 192.168.100.201
+      TRUSTED_LAN_CIDRS: "${TRUSTED_LAN_CIDRS:-192.168.100.0/24}"
+      EXCLUDED_IPS: "${EXCLUDED_IPS:-}"
       COOKIE_SECURE: "true"
       TZ: Europe/Warsaw
       ADMIN_EMAIL: "${ADMIN_EMAIL}"
