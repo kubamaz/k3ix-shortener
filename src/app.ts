@@ -56,6 +56,9 @@ export async function buildApp(deps: BuildAppDeps): Promise<FastifyInstance> {
     root: join(__dirname, "public"),
     prefix: "/_assets/",
     decorateReply: false,
+    setHeaders(res) {
+      res.setHeader("Cache-Control", "no-cache");
+    },
   });
 
   app.decorateRequest("currentUser", null);
