@@ -92,7 +92,8 @@ export function createLinkService(db: DbClient, config: AppConfig) {
     if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
       throw new AppError(400, "Dozwolone są wyłącznie protokoły http:// oraz https://.");
     }
-    if (parsed.host.toLowerCase() === config.publicHost) {
+    const normalizedHost = parsed.host.toLowerCase().replace(/\.+$/, "");
+    if (normalizedHost === config.publicHost) {
       throw new AppError(422, "Nie można skracać adresu prowadzącego bezpośrednio do go.k3ix.tech.");
     }
     return parsed.toString();
@@ -228,12 +229,20 @@ export function createLinkService(db: DbClient, config: AppConfig) {
         }
       }
 
-      const inserted = await db.query(
-        `INSERT INTO links (slug, target_url, owner_id, created_ip, created_via, max_clicks, expires_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)
-         RETURNING *`,
-        [slug, targetUrl, ownerId, createdIp, createdVia, maxClicks, expiresAt]
-      );
+      let inserted;
+      try {
+        inserted = await db.query(
+          `INSERT INTO links (slug, target_url, owner_id, created_ip, created_via, max_clicks, expires_at)
+           VALUES ($1, $2, $3, $4, $5, $6, $7)
+           RETURNING *`,
+          [slug, targetUrl, ownerId, createdIp, createdVia, maxClicks, expiresAt]
+        );
+      } catch (err) {
+        if ((err as { code?: string }).code === "23505") {
+          throw new AppError(409, "Ten alias jest już zajęty.");
+        }
+        throw err;
+      }
 
       const row = inserted.rows[0];
       return mapLinkRow({
@@ -292,6 +301,10 @@ export function createLinkService(db: DbClient, config: AppConfig) {
     }): Promise<LinkRecord> {
       const existing = await assertAccess(params.linkId, params.user, params.isLan, params.clientIp);
 
+      if (existing.isDisabled && existing.disabledStatus === 451 && params.user?.role !== "admin") {
+        throw new AppError(403, "Ten link został zablokowany przez administratora.");
+      }
+
       const nextUrl = params.targetUrl !== undefined ? validateTargetUrl(params.targetUrl) : existing.targetUrl;
       const nextExpiresAt =
         params.expiresAt !== undefined
@@ -312,9 +325,11 @@ export function createLinkService(db: DbClient, config: AppConfig) {
 
       const nextDisabled = params.isDisabled !== undefined ? params.isDisabled : existing.isDisabled;
       const nextStatus =
-        params.disabledStatus !== undefined && params.user?.role === "admin"
-          ? params.disabledStatus
-          : existing.disabledStatus;
+        params.user?.role === "admin"
+          ? params.disabledStatus !== undefined
+            ? params.disabledStatus
+            : existing.disabledStatus
+          : 410;
 
       const updated = await db.query(
         `UPDATE links
@@ -331,7 +346,10 @@ export function createLinkService(db: DbClient, config: AppConfig) {
     },
 
     async deleteLink(params: { linkId: string; user: UserRecord | null; isLan: boolean; clientIp: string }) {
-      await assertAccess(params.linkId, params.user, params.isLan, params.clientIp);
+      const existing = await assertAccess(params.linkId, params.user, params.isLan, params.clientIp);
+      if (existing.isDisabled && existing.disabledStatus === 451 && params.user?.role !== "admin") {
+        throw new AppError(403, "Ten link został zablokowany przez administratora.");
+      }
       await db.query(`DELETE FROM links WHERE id = $1`, [params.linkId]);
     },
 
@@ -394,6 +412,10 @@ export function createLinkService(db: DbClient, config: AppConfig) {
         const currentClicks = Number(row.click_count || 0);
         if (maxClicks !== null && currentClicks >= maxClicks) {
           throw new AppError(410, "Ten link wyczerpał limit kliknięć.");
+        }
+
+        if (bot && maxClicks !== null) {
+          throw new AppError(403, "Podgląd automatyczny jest wyłączony dla linków z limitem kliknięć.");
         }
 
         if (!bot) {
