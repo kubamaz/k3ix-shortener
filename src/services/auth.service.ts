@@ -8,6 +8,9 @@ import { AppError } from "./error-page.service.js";
 const scryptAsync = promisify(scrypt);
 const USERNAME_RE = /^[a-zA-Z0-9._-]{3,32}$/;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const MAX_PASSWORD_LENGTH = 128;
+const DUMMY_PASSWORD_HASH =
+  "0123456789abcdef0123456789abcdef:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
 export interface UserRecord {
   id: string;
@@ -84,7 +87,8 @@ export function createAuthService(db: DbClient, config: AppConfig, emailService:
       const passwordHash = await hashPassword(config.adminPassword);
       await db.query(
         `INSERT INTO users (email, username, password_hash, role, is_active)
-         VALUES ($1, $2, $3, 'admin', TRUE)`,
+         VALUES ($1, $2, $3, 'admin', TRUE)
+         ON CONFLICT DO NOTHING`,
         [config.adminEmail.trim(), config.adminUsername.trim(), passwordHash]
       );
     },
@@ -114,10 +118,13 @@ export function createAuthService(db: DbClient, config: AppConfig, emailService:
       return mapUserRow(row);
     },
 
-    async login(identifier: string, password: string) {
+    async login(identifier: string, password: string, previousSessionToken?: string) {
       const trimmed = identifier.trim();
       if (!trimmed || !password) {
         throw new AppError(400, "Podaj login lub e-mail oraz hasło.");
+      }
+      if (password.length > MAX_PASSWORD_LENGTH) {
+        throw new AppError(401, "Nieprawidłowy login lub hasło.");
       }
 
       const res = await db.query(
@@ -129,6 +136,7 @@ export function createAuthService(db: DbClient, config: AppConfig, emailService:
       );
       const row = res.rows[0];
       if (!row) {
+        await verifyPassword(password, DUMMY_PASSWORD_HASH);
         throw new AppError(401, "Nieprawidłowy login lub hasło.");
       }
 
@@ -139,6 +147,10 @@ export function createAuthService(db: DbClient, config: AppConfig, emailService:
 
       if (!row.is_active) {
         throw new AppError(423, "To konto zostało zablokowane przez administratora.");
+      }
+
+      if (previousSessionToken) {
+        await db.query(`DELETE FROM sessions WHERE id = $1`, [hashToken(previousSessionToken)]);
       }
 
       const user = mapUserRow(row);
@@ -287,6 +299,9 @@ export function createAuthService(db: DbClient, config: AppConfig, emailService:
       if (params.password.length < 10) {
         throw new AppError(422, "Hasło musi mieć co najmniej 10 znaków.");
       }
+      if (params.password.length > MAX_PASSWORD_LENGTH) {
+        throw new AppError(422, `Hasło może mieć maksymalnie ${MAX_PASSWORD_LENGTH} znaków.`);
+      }
       if (params.password !== params.confirmPassword) {
         throw new AppError(422, "Wpisane hasła nie są identyczne.");
       }
@@ -344,28 +359,48 @@ export function createAuthService(db: DbClient, config: AppConfig, emailService:
       const user = res.rows[0];
       if (!user || !user.is_active) return;
 
+      const cooldownCutoff = new Date(Date.now() - config.passwordResetCooldownMinutes * 60 * 1000);
+      const recent = await db.query(
+        `SELECT id FROM password_resets
+         WHERE user_id = $1 AND created_at > $2
+         LIMIT 1`,
+        [String(user.id), cooldownCutoff.toISOString()]
+      );
+      if (recent.rows.length > 0) return;
+
       const rawToken = generateToken();
       const tokenHash = hashToken(rawToken);
       const expiresAt = new Date(Date.now() + config.passwordResetTtlMinutes * 60 * 1000);
 
-      const inserted = await db.query<{ id: string }>(
-        `INSERT INTO password_resets (user_id, token_hash, expires_at)
-         VALUES ($1, $2, $3)
-         RETURNING id`,
-        [String(user.id), tokenHash, expiresAt.toISOString()]
-      );
-
-      const resetUrl = `${config.publicBaseUrl}/_reset-password/${rawToken}`;
-      const sent = await emailService.sendPasswordReset({
-        to: String(user.email),
-        resetUrl,
-        expiresMinutes: config.passwordResetTtlMinutes,
+      const resetId = await db.transaction(async (tx) => {
+        await tx.query(
+          `UPDATE password_resets SET used_at = NOW() WHERE user_id = $1 AND used_at IS NULL`,
+          [String(user.id)]
+        );
+        const inserted = await tx.query<{ id: string }>(
+          `INSERT INTO password_resets (user_id, token_hash, expires_at)
+           VALUES ($1, $2, $3)
+           RETURNING id`,
+          [String(user.id), tokenHash, expiresAt.toISOString()]
+        );
+        return String(inserted.rows[0].id);
       });
 
-      await db.query(`UPDATE password_resets SET resend_message_id = $1 WHERE id = $2`, [
-        sent.id,
-        String(inserted.rows[0].id),
-      ]);
+      const resetUrl = `${config.publicBaseUrl}/_reset-password/${rawToken}`;
+      try {
+        const sent = await emailService.sendPasswordReset({
+          to: String(user.email),
+          resetUrl,
+          expiresMinutes: config.passwordResetTtlMinutes,
+        });
+        await db.query(`UPDATE password_resets SET resend_message_id = $1 WHERE id = $2`, [
+          sent.id,
+          resetId,
+        ]);
+      } catch (err) {
+        await db.query(`DELETE FROM password_resets WHERE id = $1`, [resetId]);
+        console.error("Password reset email delivery failed:", err);
+      }
     },
 
     async resetPassword(params: {
@@ -376,6 +411,9 @@ export function createAuthService(db: DbClient, config: AppConfig, emailService:
       if (params.password.length < 10) {
         throw new AppError(422, "Hasło musi mieć co najmniej 10 znaków.");
       }
+      if (params.password.length > MAX_PASSWORD_LENGTH) {
+        throw new AppError(422, `Hasło może mieć maksymalnie ${MAX_PASSWORD_LENGTH} znaków.`);
+      }
       if (params.password !== params.confirmPassword) {
         throw new AppError(422, "Wpisane hasła nie są identyczne.");
       }
@@ -384,18 +422,23 @@ export function createAuthService(db: DbClient, config: AppConfig, emailService:
       const passwordHash = await hashPassword(params.password);
 
       await db.transaction(async (tx) => {
-        const res = await tx.query(
-          `SELECT id, user_id, expires_at, used_at FROM password_resets WHERE token_hash = $1`,
+        const res = await tx.query<{ id: string; user_id: string }>(
+          `UPDATE password_resets
+           SET used_at = NOW()
+           WHERE token_hash = $1 AND used_at IS NULL AND expires_at > NOW()
+           RETURNING id, user_id`,
           [tokenHash]
         );
         const row = res.rows[0];
-        if (!row || row.used_at || new Date(String(row.expires_at)).getTime() <= Date.now()) {
+        if (!row) {
           throw new AppError(410, "Link resetu hasła wygasł lub został już zużyty.");
         }
 
         const userId = String(row.user_id);
         await tx.query(`UPDATE users SET password_hash = $1 WHERE id = $2`, [passwordHash, userId]);
-        await tx.query(`UPDATE password_resets SET used_at = NOW() WHERE id = $1`, [String(row.id)]);
+        await tx.query(`UPDATE password_resets SET used_at = NOW() WHERE user_id = $1 AND used_at IS NULL`, [
+          userId,
+        ]);
         await tx.query(`DELETE FROM sessions WHERE user_id = $1`, [userId]);
       });
     },
