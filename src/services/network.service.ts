@@ -19,12 +19,8 @@ export function normalizeIp(rawIp: string | undefined): string {
   return cleaned;
 }
 
-/**
- * Builds a reusable LAN evaluator from CIDR ranges and excluded tunnel IPs.
- */
-export function createNetworkEvaluator(config: Pick<AppConfig, "trustedLanCidrs" | "excludedIps">) {
-  const blockList = new BlockList();
-  for (const cidr of config.trustedLanCidrs) {
+function addCidrsToBlockList(blockList: BlockList, cidrs: string[]) {
+  for (const cidr of cidrs) {
     const [rawNet, rawPrefix] = cidr.split("/");
     const netIp = normalizeIp(rawNet);
     const family = isIP(netIp);
@@ -34,18 +30,45 @@ export function createNetworkEvaluator(config: Pick<AppConfig, "trustedLanCidrs"
       blockList.addSubnet(netIp, rawPrefix ? Number(rawPrefix) : 128, "ipv6");
     }
   }
+}
+
+function getHeaderString(value: string | string[] | undefined): string | undefined {
+  return Array.isArray(value) ? value[0] : value;
+}
+
+/**
+ * Builds a reusable LAN evaluator from CIDR ranges, trusted proxy CIDRs, and excluded tunnel IPs.
+ */
+export function createNetworkEvaluator(
+  config: Pick<AppConfig, "trustedLanCidrs" | "trustedProxyCidrs" | "excludedIps">
+) {
+  const lanBlockList = new BlockList();
+  addCidrsToBlockList(lanBlockList, config.trustedLanCidrs);
+
+  const proxyBlockList = new BlockList();
+  addCidrsToBlockList(proxyBlockList, config.trustedProxyCidrs);
 
   const excluded = new Set(config.excludedIps.map((ip) => normalizeIp(ip)));
 
   return function evaluateRequest(request: FastifyRequest): NetworkContext {
+    const socketIp = normalizeIp(request.socket?.remoteAddress) || normalizeIp(request.ip);
+    const socketFamily = isIP(socketIp);
+    const isTrustedProxy =
+      socketFamily !== 0 && proxyBlockList.check(socketIp, socketFamily === 4 ? "ipv4" : "ipv6");
+
     const hasCloudflareHeader =
       Boolean(request.headers["cf-ray"]) || Boolean(request.headers["cf-connecting-ip"]);
 
-    const xRealIpHeader = request.headers["x-real-ip"];
-    const rawRealIp = Array.isArray(xRealIpHeader) ? xRealIpHeader[0] : xRealIpHeader;
-    const clientIp = normalizeIp(rawRealIp) || normalizeIp(request.ip);
+    if (hasCloudflareHeader) {
+      const cfIpRaw = normalizeIp(getHeaderString(request.headers["cf-connecting-ip"]));
+      const cfIp = isIP(cfIpRaw) !== 0 ? cfIpRaw : socketIp;
+      return { clientIp: cfIp, isLan: false };
+    }
 
-    if (hasCloudflareHeader || !clientIp || excluded.has(clientIp)) {
+    const xRealIp = normalizeIp(getHeaderString(request.headers["x-real-ip"]));
+    const clientIp = isTrustedProxy && xRealIp && isIP(xRealIp) !== 0 ? xRealIp : socketIp;
+
+    if (!clientIp || excluded.has(clientIp)) {
       return { clientIp, isLan: false };
     }
 
@@ -54,7 +77,7 @@ export function createNetworkEvaluator(config: Pick<AppConfig, "trustedLanCidrs"
       return { clientIp, isLan: false };
     }
 
-    const inTrustedSubnet = blockList.check(clientIp, family === 4 ? "ipv4" : "ipv6");
+    const inTrustedSubnet = lanBlockList.check(clientIp, family === 4 ? "ipv4" : "ipv6");
     return { clientIp, isLan: inTrustedSubnet };
   };
 }
