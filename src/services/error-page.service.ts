@@ -146,14 +146,7 @@ export function renderHttpError(
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>${code}: ${escapeHtml(meta.title)} | go.k3ix.tech</title>
-  <script>
-    (function () {
-      var saved = null;
-      try { saved = localStorage.getItem('k3ix_theme'); } catch (e) {}
-      var dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-      document.documentElement.setAttribute('data-theme', saved || (dark ? 'dark' : 'light'));
-    })();
-  </script>
+  <script src="/_assets/theme.js?v=1"></script>
   <style>
     :root {
       --bg-canvas: #FAF9FC;
@@ -247,12 +240,13 @@ export function renderHttpError(
 </head>
 <body>
   <main class="card">
-    <img class="cat-img" src="${catUrl}" alt="Kot HTTP ${code}" onerror="this.style.display='none';document.getElementById('cat-fb').style.display='block';" />
+    <img class="cat-img" src="${catUrl}" alt="Kot HTTP ${code}" />
     <div id="cat-fb" class="code-fallback">HTTP ${code}</div>
     <h1>${code}: ${escapeHtml(meta.title)}</h1>
     <p>${escapeHtml(message)}</p>
     <a class="btn" href="/">Wróć na go.k3ix.tech</a>
   </main>
+  <script src="/_assets/error-page.js?v=1" defer></script>
 </body>
 </html>`;
 

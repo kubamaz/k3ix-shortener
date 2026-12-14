@@ -196,4 +196,61 @@ describe("Invite-only auth, Resend flow, password reset, and user moderation", (
       await db.close();
     }
   });
+
+  it("enforces 20-minute cooldown on forgot-password and invalidates older reset tokens", async () => {
+    const { app, db, sentEmails } = await createTestHarness();
+    try {
+      await app.inject({
+        method: "POST",
+        url: "/_api/auth/forgot-password",
+        payload: { email: "admin@k3ix.tech" },
+      });
+      expect(sentEmails).toHaveLength(1);
+      const firstToken = sentEmails[0].url.split("/").pop()!;
+
+      // Immediate second request within 20-minute cooldown returns 200 without sending email
+      const secondReq = await app.inject({
+        method: "POST",
+        url: "/_api/auth/forgot-password",
+        payload: { email: "admin@k3ix.tech" },
+      });
+      expect(secondReq.statusCode).toBe(200);
+      expect(sentEmails).toHaveLength(1);
+
+      // Backdate first token > 20 min to allow generating a newer token, verifying old one is invalidated
+      await db.query(`UPDATE password_resets SET created_at = NOW() - INTERVAL '25 minutes'`);
+      await app.inject({
+        method: "POST",
+        url: "/_api/auth/forgot-password",
+        payload: { email: "admin@k3ix.tech" },
+      });
+      expect(sentEmails).toHaveLength(2);
+      const secondToken = sentEmails[1].url.split("/").pop()!;
+
+      const oldTokenAttempt = await app.inject({
+        method: "POST",
+        url: "/_api/auth/reset-password",
+        payload: {
+          token: firstToken,
+          password: "NewAdminPassword123!",
+          confirmPassword: "NewAdminPassword123!",
+        },
+      });
+      expect(oldTokenAttempt.statusCode).toBe(410);
+
+      const newTokenAttempt = await app.inject({
+        method: "POST",
+        url: "/_api/auth/reset-password",
+        payload: {
+          token: secondToken,
+          password: "NewAdminPassword123!",
+          confirmPassword: "NewAdminPassword123!",
+        },
+      });
+      expect(newTokenAttempt.statusCode).toBe(200);
+    } finally {
+      await app.close();
+      await db.close();
+    }
+  });
 });

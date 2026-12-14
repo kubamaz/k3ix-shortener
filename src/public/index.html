@@ -6,14 +6,7 @@
   <title>go.k3ix.tech</title>
   <link rel="icon" type="image/svg+xml" href="/_assets/favicon.svg" />
   <link rel="stylesheet" href="/_assets/styles.css?v=3" />
-  <script>
-    (function () {
-      var saved = null;
-      try { saved = localStorage.getItem("k3ix_theme"); } catch (e) {}
-      var dark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
-      document.documentElement.setAttribute("data-theme", saved || (dark ? "dark" : "light"));
-    })();
-  </script>
+  <script src="/_assets/theme.js?v=1"></script>
 </head>
 <body>
   <header class="topbar">
