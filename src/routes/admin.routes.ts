@@ -2,6 +2,42 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { createAuthService } from "../services/auth.service.js";
 import { AppError } from "../services/error-page.service.js";
 
+const idParamSchema = {
+  params: {
+    type: "object",
+    required: ["id"],
+    properties: {
+      id: { type: "string", pattern: "^[0-9]{1,18}$" },
+    },
+  },
+} as const;
+
+const createInviteSchema = {
+  body: {
+    type: "object",
+    required: ["email"],
+    additionalProperties: false,
+    properties: {
+      email: { type: "string", minLength: 1, maxLength: 254 },
+      note: { type: "string", maxLength: 256 },
+    },
+  },
+} as const;
+
+const updateUserStatusSchema = {
+  ...idParamSchema,
+  body: {
+    type: "object",
+    required: ["isActive"],
+    additionalProperties: false,
+    properties: {
+      isActive: { type: "boolean" },
+      linkAction: { type: "string", enum: ["keep", "disable", "delete"] },
+      reason: { type: "string", maxLength: 500 },
+    },
+  },
+} as const;
+
 function requireAdmin(request: FastifyRequest) {
   if (!request.currentUser) {
     throw new AppError(401, "Wymagane logowanie.");
@@ -22,21 +58,21 @@ export function registerAdminRoutes(
     return { invites };
   });
 
-  app.post("/_api/admin/invites", async (request, reply) => {
+  app.post("/_api/admin/invites", { schema: createInviteSchema }, async (request, reply) => {
     const admin = requireAdmin(request);
-    const body = (request.body || {}) as { email?: string; note?: string };
-    const invite = await authService.createInvite(admin.id, body.email || "", body.note);
+    const body = request.body as { email: string; note?: string };
+    const invite = await authService.createInvite(admin.id, body.email, body.note);
     return reply.code(201).send({ invite });
   });
 
-  app.post("/_api/admin/invites/:id/resend", async (request) => {
+  app.post("/_api/admin/invites/:id/resend", { schema: idParamSchema }, async (request) => {
     const admin = requireAdmin(request);
     const { id } = request.params as { id: string };
     const invite = await authService.resendInvite(id, admin.id);
     return { invite };
   });
 
-  app.delete("/_api/admin/invites/:id", async (request) => {
+  app.delete("/_api/admin/invites/:id", { schema: idParamSchema }, async (request) => {
     requireAdmin(request);
     const { id } = request.params as { id: string };
     await authService.revokeInvite(id);
@@ -49,11 +85,11 @@ export function registerAdminRoutes(
     return { users };
   });
 
-  app.patch("/_api/admin/users/:id/status", async (request) => {
+  app.patch("/_api/admin/users/:id/status", { schema: updateUserStatusSchema }, async (request) => {
     const admin = requireAdmin(request);
     const { id } = request.params as { id: string };
-    const body = (request.body || {}) as {
-      isActive?: boolean;
+    const body = request.body as {
+      isActive: boolean;
       linkAction?: "keep" | "disable" | "delete";
       reason?: string;
     };
@@ -61,14 +97,14 @@ export function registerAdminRoutes(
     await authService.setUserStatus({
       targetUserId: id,
       actorUserId: admin.id,
-      isActive: Boolean(body.isActive),
+      isActive: body.isActive,
       linkAction: body.linkAction,
       reason: typeof body.reason === "string" ? body.reason.slice(0, 500) : undefined,
     });
     return { ok: true };
   });
 
-  app.delete("/_api/admin/users/:id", async (request) => {
+  app.delete("/_api/admin/users/:id", { schema: idParamSchema }, async (request) => {
     const admin = requireAdmin(request);
     const { id } = request.params as { id: string };
     const query = (request.query || {}) as { deleteLinks?: string };

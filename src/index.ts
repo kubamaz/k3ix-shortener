@@ -8,7 +8,12 @@ import { createEmailService } from "./services/email.service.js";
 
 async function main() {
   const config = loadConfig();
-  const pool = new Pool({ connectionString: config.databaseUrl });
+  const pool = new Pool({
+    connectionString: config.databaseUrl,
+    max: 15,
+    connectionTimeoutMillis: 5000,
+    idleTimeoutMillis: 30000,
+  });
   const db = createPgClient(pool);
 
   await runMigrations(db);
@@ -16,8 +21,7 @@ async function main() {
   const authService = createAuthService(db, config, createEmailService(config));
   await authService.bootstrapAdmin();
 
-  // Periodic daily cleanup of expired sessions, used password resets, and >180d click events
-  const cleanupTimer = setInterval(async () => {
+  const runCleanup = async () => {
     try {
       await db.query(`DELETE FROM sessions WHERE expires_at < NOW()`);
       await db.query(`DELETE FROM password_resets WHERE expires_at < NOW() - INTERVAL '7 days'`);
@@ -25,7 +29,12 @@ async function main() {
     } catch (err) {
       console.error("Cleanup job failed:", err);
     }
-  }, 24 * 60 * 60 * 1000);
+  };
+
+  await runCleanup();
+
+  // Periodic daily cleanup of expired sessions, used password resets, and >180d click events
+  const cleanupTimer = setInterval(runCleanup, 24 * 60 * 60 * 1000);
   cleanupTimer.unref();
 
   const app = await buildApp({ db, config, logger: true });

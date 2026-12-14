@@ -8,15 +8,15 @@ import { AppError, renderHttpError } from "../services/error-page.service.js";
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = join(__dirname, "..", "public");
 
-function loadHtml(filename: string): string {
-  return readFileSync(join(PUBLIC_DIR, filename), "utf8");
-}
-
 export function registerPageAndRedirectRoutes(
   app: FastifyInstance,
   linkService: ReturnType<typeof createLinkService>
 ) {
-  app.get("/_api/health", async () => {
+  const indexHtml = readFileSync(join(PUBLIC_DIR, "index.html"), "utf8");
+  const inviteHtml = readFileSync(join(PUBLIC_DIR, "invite.html"), "utf8");
+  const resetPasswordHtml = readFileSync(join(PUBLIC_DIR, "reset-password.html"), "utf8");
+
+  app.get("/_api/health", { config: { rateLimit: false } }, async () => {
     return { ok: true };
   });
 
@@ -37,7 +37,7 @@ export function registerPageAndRedirectRoutes(
   });
 
   app.get("/", async (_request, reply) => {
-    return reply.type("text/html; charset=utf-8").send(loadHtml("index.html"));
+    return reply.type("text/html; charset=utf-8").send(indexHtml);
   });
 
   app.get("/_admin", async (request, reply) => {
@@ -47,15 +47,15 @@ export function registerPageAndRedirectRoutes(
     if (request.currentUser.role !== "admin") {
       return renderHttpError(request, reply, 403);
     }
-    return reply.type("text/html; charset=utf-8").send(loadHtml("index.html"));
+    return reply.type("text/html; charset=utf-8").send(indexHtml);
   });
 
   app.get("/_invite/:token", async (_request, reply) => {
-    return reply.type("text/html; charset=utf-8").send(loadHtml("invite.html"));
+    return reply.type("text/html; charset=utf-8").send(inviteHtml);
   });
 
   app.get("/_reset-password/:token", async (_request, reply) => {
-    return reply.type("text/html; charset=utf-8").send(loadHtml("reset-password.html"));
+    return reply.type("text/html; charset=utf-8").send(resetPasswordHtml);
   });
 
   app.get("/:slug", async (request, reply) => {

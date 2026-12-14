@@ -7,7 +7,7 @@ import Fastify, { type FastifyInstance } from "fastify";
 import type { AppConfig } from "./config.js";
 import type { DbClient } from "./db/database.js";
 import { registerAdminRoutes } from "./routes/admin.routes.js";
-import { registerAuthRoutes, SESSION_COOKIE_NAME } from "./routes/auth.routes.js";
+import { getSessionCookieName, registerAuthRoutes } from "./routes/auth.routes.js";
 import { registerLinkRoutes } from "./routes/link.routes.js";
 import { registerPageAndRedirectRoutes } from "./routes/redirect.routes.js";
 import { createAuthService } from "./services/auth.service.js";
@@ -36,13 +36,29 @@ export async function buildApp(deps: BuildAppDeps): Promise<FastifyInstance> {
   const evaluateNetwork = createNetworkEvaluator(config);
 
   const app = Fastify({
-    logger: deps.logger ?? false,
+    logger: deps.logger
+      ? {
+          serializers: {
+            req(request) {
+              return {
+                method: request.method,
+                url: request.url.replace(
+                  /^(\/_invite\/|\/_reset-password\/|\/_api\/auth\/invite\/)[^/?#]+/,
+                  "$1[REDACTED]"
+                ),
+              };
+            },
+          },
+        }
+      : false,
     bodyLimit: 64 * 1024,
   });
 
   await app.register(fastifyCookie);
   await app.register(fastifyRateLimit, {
-    global: false,
+    global: true,
+    max: 180,
+    timeWindow: "1 minute",
     keyGenerator: (request) => request.netContext?.clientIp || request.ip,
     errorResponseBuilder: (_request, context) => ({
       statusCode: 429,
@@ -67,13 +83,30 @@ export async function buildApp(deps: BuildAppDeps): Promise<FastifyInstance> {
   app.addHook("onRequest", async (request, reply) => {
     reply.header("X-Content-Type-Options", "nosniff");
     reply.header("X-Frame-Options", "DENY");
+    reply.header("Referrer-Policy", "no-referrer");
     reply.header(
       "Content-Security-Policy",
-      "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://http.cat; connect-src 'self';"
+      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://http.cat; connect-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none';"
     );
 
+    if (request.method === "POST" || request.method === "PATCH" || request.method === "DELETE") {
+      const rawOrigin = request.headers.origin;
+      if (rawOrigin) {
+        let originHost = "";
+        try {
+          originHost = new URL(rawOrigin).host.toLowerCase();
+        } catch {
+          throw new AppError(403, "Nieprawidłowy nagłówek Origin.");
+        }
+        const requestHost = (request.headers.host || "").toLowerCase();
+        if (originHost !== config.publicHost && (!requestHost || originHost !== requestHost)) {
+          throw new AppError(403, "Niedozwolone źródło żądania (Origin).");
+        }
+      }
+    }
+
     request.netContext = evaluateNetwork(request);
-    const sessionToken = request.cookies?.[SESSION_COOKIE_NAME];
+    const sessionToken = request.cookies?.[getSessionCookieName(config.cookieSecure)];
     request.currentUser = await authService.getSessionUser(sessionToken);
   });
 
